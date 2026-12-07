@@ -2,3 +2,7 @@
 **/*.exe
 /dist/
 /ps-otelc
+/cmd/ps-otelc/dist/
+/cmd/ps-otelc/ps-otelc
+demo/app/mcp/client/mcp-client
+demo/app/mcp/server/mcp-server

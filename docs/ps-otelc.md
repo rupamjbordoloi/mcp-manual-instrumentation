@@ -47,10 +47,12 @@ go install github.hdfcbank.com/HDFCBANK/ps-otel/cmd/ps-otelc@latest
 ps-otelc --help
 ```
 
-or, from a checkout of this repository:
+or, from a checkout of this repository. `cmd/ps-otelc` is its own Go
+module (the repository root has no `go.mod`), so run it there:
 
 ``` bash
-go install ./cmd/ps-otelc
+cd cmd/ps-otelc
+go install .
 ```
 
 The binary lands in `$(go env GOPATH)/bin`, which must be on your
@@ -63,7 +65,7 @@ Run these commands in the application module, the directory with
 
 ``` bash
 ps-otelc pin              # create or update otel.instrumentation.go
-ps-otelc go build .       # instrumented build, same as otelc go build .
+ps-otelc go build .       # instrumented build, replaces go build .
 ```
 
 Commit the resulting `otel.instrumentation.go`, `go.mod` and `go.sum`.
@@ -118,12 +120,12 @@ module (`./...`).
 
 ## Notes
 
-- The `//go:generate go tool otelc pin --generate` line in the file runs
-  plain `otelc`, not `ps-otelc`. That is safe: once the file exists,
-  `otelc pin` keeps the Platform imports. Run `ps-otelc pin` again
+- Do not use `go generate` for `otel.instrumentation.go`: its
+  `//go:generate go tool otelc pin --generate` line runs plain `otelc`,
+  which does not know the Platform modules. Run `ps-otelc pin` again
   after adding a new Platform-instrumented library to the application.
-- `ps-otelc` exits with `otelc`'s exit code, so it can replace `otelc`
-  in scripts and CI.
+- `ps-otelc` exits with the exit code of the build or `pin` it ran, so it
+  can be used directly in scripts and CI.
 - **Maintainers:** when a new package is added under `instrumentation/`,
   add an entry for it to `cmd/ps-otelc/registry.go` and to the table
   above.
@@ -131,31 +133,33 @@ module (`./...`).
 ## Build `ps-otelc` (maintainers)
 
 `ps-otelc` uses only the Go standard library, so it builds for any
-platform with the usual `GOOS` / `GOARCH` variables. From the
-repository root:
+platform with the usual `GOOS` / `GOARCH` variables. It is its own Go
+module, so run these in `cmd/ps-otelc`:
 
 ``` bash
+cd cmd/ps-otelc
+
 # for the current machine
-go build -o ps-otelc ./cmd/ps-otelc
+go build -o ps-otelc .
 
 # release binaries for Linux and macOS
-CGO_ENABLED=0 GOOS=linux  GOARCH=amd64 go build -o dist/ps-otelc-linux-amd64  ./cmd/ps-otelc
-CGO_ENABLED=0 GOOS=linux  GOARCH=arm64 go build -o dist/ps-otelc-linux-arm64  ./cmd/ps-otelc
-CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o dist/ps-otelc-darwin-arm64 ./cmd/ps-otelc
+CGO_ENABLED=0 GOOS=linux  GOARCH=amd64 go build -o dist/ps-otelc-linux-amd64  .
+CGO_ENABLED=0 GOOS=linux  GOARCH=arm64 go build -o dist/ps-otelc-linux-arm64  .
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o dist/ps-otelc-darwin-arm64 .
 ```
 
 The approved `otelc` version (`v1.3.0`) is compiled in. To build a
 `ps-otelc` that runs a different `otelc` release, set it at build time:
 
 ``` bash
-go build -ldflags "-X main.otelcVersion=v1.3.1" -o ps-otelc ./cmd/ps-otelc
+go build -ldflags "-X main.otelcVersion=v1.3.1" -o ps-otelc .
 ```
 
 `ps-otelc version` prints the `otelc` version in use. Run the tests
 with:
 
 ``` bash
-cd cmd/ps-otelc && go test ./...
+go test ./...       # in cmd/ps-otelc
 ```
 
 ## Troubleshooting
@@ -168,3 +172,15 @@ package patterns passed to `pin`. `... is never used` means the code
 never calls the function that selects the module (for example
 `mcp.NewServer`). If detection is wrong for your code, add the import to
 `otel.instrumentation.go` by hand; `ps-otelc pin` keeps it.
+
+### `ps-otelc` command not found
+
+`go install` puts `ps-otelc` in the Go binary directory. Check where
+that is:
+
+``` bash
+go env GOPATH
+```
+
+Then verify that `<gopath>/bin/ps-otelc` exists and add that directory
+to `PATH`.

@@ -37,11 +37,11 @@ instrumentation reads the SDK's supported MCP protocol versions through
 
 # 3. MCP server integration
 
-> **Shortcut:** in the application module, run `ps-otelc pin` (see
-> [the ps-otelc guide](ps-otelc.md)).
-> It finds the `mcp.NewServer` / `mcp.NewClient` calls and adds the matching
-> server or client import below for you. The rest of this section shows
-> the file it produces and how to write it by hand.
+> Generate the file with `ps-otelc pin` in the application module (see
+> the [ps-otelc guide](ps-otelc.md)). It finds the `mcp.NewServer` /
+> `mcp.NewClient` calls and adds the matching server or client import
+> for you. The listings below show the file it produces; you can also add
+> the imports by hand, and `ps-otelc pin` keeps them.
 
 ## 3.1 `otel.instrumentation.go`
 
@@ -111,7 +111,7 @@ Both files are complete examples in `demo/app/mcp/server` and
 The demo is a two-tool greeter server (`greet`, `bye`) over Streamable
 HTTP on `:8080`, and a client that exposes `/call` on `:8090` to invoke
 tools. Neither contains OpenTelemetry code. Start the local stack first
-(README, section 7).
+(README, section 4, and the [quick start](quickstart.md)).
 
 ## 5.1 MCP server
 
@@ -120,7 +120,7 @@ tools. Neither contains OpenTelemetry code. Start the local stack first
 ``` bat
 cd demo\app\mcp\server
 
-go tool otelc go build .
+ps-otelc go build .
 
 set "OTEL_SERVICE_NAME=mcp-server" && set "OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318" && set "OTEL_METRIC_EXPORT_INTERVAL=1000" && server.exe
 ```
@@ -130,7 +130,7 @@ set "OTEL_SERVICE_NAME=mcp-server" && set "OTEL_EXPORTER_OTLP_ENDPOINT=http://lo
 ``` bash
 cd demo/app/mcp/server
 
-go tool otelc go build .
+ps-otelc go build .
 
 OTEL_SERVICE_NAME=mcp-server \
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
@@ -145,7 +145,7 @@ OTEL_METRIC_EXPORT_INTERVAL=1000 \
 ``` bat
 cd demo\app\mcp\client
 
-go tool otelc go build .
+ps-otelc go build .
 
 set "OTEL_SERVICE_NAME=mcp-client" && set "OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318" && client.exe
 ```
@@ -155,7 +155,7 @@ set "OTEL_SERVICE_NAME=mcp-client" && set "OTEL_EXPORTER_OTLP_ENDPOINT=http://lo
 ``` bash
 cd demo/app/mcp/client
 
-go tool otelc go build .
+ps-otelc go build .
 
 OTEL_SERVICE_NAME=mcp-client \
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
@@ -239,7 +239,7 @@ span. The instrumentation makes the MCP interaction observable at both
 the session and tool-call levels.
 
 In Grafana, search Tempo for the service names `mcp-server` and
-`mcp-client` (README, section 7.2).
+`mcp-client` (see the [quick start](quickstart.md), section 6).
 
 # 8. Trace examples
 
@@ -293,7 +293,7 @@ else is recorded as `_OTHER`.
 HTTP-level metrics for the Streamable HTTP transport (request duration
 and count by status code, active requests, request and response body
 sizes) come from `otelc-contrib`'s net/http instrumentation (README,
-section 19.2). The client records traces only.
+section 6). The client records traces only.
 
 # 10. Runtime control
 
@@ -313,7 +313,7 @@ OTEL_GO_DISABLED_INSTRUMENTATIONS=MCP
 Check that `otel.instrumentation.go` imports the Platform `mcp/server`
 or `mcp/client` package, that `MCP` is not in
 `OTEL_GO_DISABLED_INSTRUMENTATIONS`, and rebuild with
-`go tool otelc go build .`.
+`ps-otelc go build .`.
 
 ## 11.2 MCP server spans are not under the HTTP request span
 
@@ -338,14 +338,13 @@ recorded as `_OTHER`. Spans always carry the name the client sent.
 
 ### Application setup
 
--   [ ] Add `otelc` as a Go tool (`go get -tool ...otelc@v1.3.0`)
--   [ ] Add `otel.instrumentation.go` with the server or client import
-        (or run `ps-otelc pin`)
--   [ ] Run `go mod tidy`
+-   [ ] Install `ps-otelc` ([ps-otelc guide](ps-otelc.md#install))
+-   [ ] Run `ps-otelc pin` and check that it adds the MCP server or
+        client import to `otel.instrumentation.go`
 
 ### Build
 
--   [ ] Build using `go tool otelc go build .`
+-   [ ] Build using `ps-otelc go build .`
 
 ### Runtime
 
@@ -367,14 +366,14 @@ recorded as `_OTHER`. Spans always carry the name the client sent.
 For an MCP server:
 
 ``` bash
-# 1. Add otelc as a Go tool
-go get -tool go.opentelemetry.io/otelc/tool/cmd/otelc@v1.3.0
+# 1. Install the Platform CLI (once per machine)
+go install github.hdfcbank.com/HDFCBANK/ps-otel/cmd/ps-otelc@latest
 
-# 2. Add otel.instrumentation.go (section 3.1), then:
-go mod tidy
+# 2. Generate otel.instrumentation.go (adds the MCP server import)
+ps-otelc pin
 
 # 3. Build with compile-time instrumentation
-go tool otelc go build -o server .
+ps-otelc go build -o server .
 
 # 4. Run with OpenTelemetry configuration
 OTEL_SERVICE_NAME=mcp-server \
@@ -382,12 +381,5 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
 ./server
 ```
 
-For an MCP client, use the client imports (section 4.1) and
-`OTEL_SERVICE_NAME=mcp-client`.
-
-With the Platform wrapper, steps 1 to 3 become:
-
-``` bash
-ps-otelc pin                  # adds the MCP server or client import
-ps-otelc go build -o server .
-```
+For an MCP client the steps are the same: `ps-otelc pin` adds the
+client import instead (section 4.1). Use `OTEL_SERVICE_NAME=mcp-client`.

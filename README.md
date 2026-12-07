@@ -37,6 +37,9 @@ Reference: https://opentelemetry.io/docs/zero-code/go/compile-time/
 Each Platform instrumentation module has its own guide under `docs/`,
 covering what it records, the imports to add, and a demo application.
 
+- [MCP clients and servers](docs/mcp.md) -- traces and metrics for
+  `github.com/modelcontextprotocol/go-sdk` applications.
+
 ### Developers do NOT need to change
 
 Developers do **not** need to:

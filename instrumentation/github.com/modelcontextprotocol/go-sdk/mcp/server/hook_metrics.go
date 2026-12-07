@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"net/http"
 	"sync"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 
 // This file holds the hook entry points that mcp.otelc.yaml wires to SDK
 // functions. Instruments and the recording logic behind them live in
-// metrics.go and metrics_transport.go; hook_traces.go calls into the
+// metrics.go; hook_traces.go calls into the
 // operation and tool observations for the two hooks it shares with tracing.
 
 // serverSessionStart records when each *mcp.ServerSession was created
@@ -135,41 +134,5 @@ func BeforeServerAddTool(ictx hook.HookContext, recv *mcp.Server, t *mcp.Tool, h
 func AfterServerAddTool(ictx hook.HookContext) {
 	if name, ok := ictx.GetKeyData("tool.name").(string); ok {
 		registerTool(name)
-	}
-}
-
-// ---- Transport request hooks ----
-
-// BeforeTransportRequest runs once per inbound HTTP request, on the outer
-// (*StreamableHTTPHandler).ServeHTTP. This layer sees every request,
-// including those the handler rejects (bad headers, unknown session,
-// oversized body) before they reach a session. Those rejections are the
-// requests mcp.transport.errors.total exists to count.
-//
-// It swaps in a status/byte-counting ResponseWriter (parameter 1) and wraps
-// the request body, which is replaced in place through the shared *Request.
-// BeforeStreamableHTTP (hook_traces.go) hooks the inner per-session
-// transport instead.
-func BeforeTransportRequest(
-	ictx hook.HookContext,
-	recv *mcp.StreamableHTTPHandler,
-	w http.ResponseWriter,
-	req *http.Request,
-) {
-	if !serverEnabler.Enable() {
-		return
-	}
-
-	obs, wrapped := beginTransportObservation(w, req)
-
-	ictx.SetKeyData("transport", obs)
-	ictx.SetParam(1, wrapped)
-}
-
-// AfterTransportRequest records the transport metrics once the request has
-// been fully handled, including the end of any SSE response stream.
-func AfterTransportRequest(ictx hook.HookContext) {
-	if obs, ok := ictx.GetKeyData("transport").(*transportObservation); ok {
-		obs.end()
 	}
 }

@@ -33,9 +33,8 @@ func TestNewServerMetrics_InstrumentNamesAndUnits(t *testing.T) {
 	m.sessionActive.Add(ctx, 1)
 	m.sessionRequest.Add(ctx, 1)
 	m.sessionDuration.Record(ctx, 1)
-	m.transportErrors.Add(ctx, 1)
 	m.serverError.Add(ctx, 1)
-	m.messageSize.Record(ctx, 1)
+	m.toolRequestSize.Record(ctx, 1)
 	m.resourceReads.Add(ctx, 1)
 
 	var rm metricdata.ResourceMetrics
@@ -61,9 +60,7 @@ func TestNewServerMetrics_InstrumentNamesAndUnits(t *testing.T) {
 		"mcp.session.active":             "{session}",
 		"mcp.session.request":            "{request}",
 		"mcp.session.duration":           "s",
-		"mcp.transport.errors.total":     "{error}",
 		"mcp.server.error":               "{error}",
-		"mcp.message.size":               "By",
 		"mcp.resource.reads.total":       "{read}",
 	}
 
@@ -76,7 +73,7 @@ func TestNewServerMetrics_HistogramBuckets(t *testing.T) {
 	ctx := context.Background()
 
 	m.operationDuration.Record(ctx, 1)
-	m.messageSize.Record(ctx, 1)
+	m.toolRequestSize.Record(ctx, 1)
 
 	var rm metricdata.ResourceMetrics
 	require.NoError(t, reader.Collect(ctx, &rm))
@@ -95,7 +92,7 @@ func TestNewServerMetrics_HistogramBuckets(t *testing.T) {
 	}
 
 	assert.Equal(t, durationBuckets, bounds["mcp.server.operation.duration"])
-	assert.Equal(t, messageSizeBuckets, bounds["mcp.message.size"])
+	assert.Equal(t, messageSizeBuckets, bounds["mcp.tool.request.message.size"])
 }
 
 func TestInstrumentConstructorsFallBackToNoops(t *testing.T) {
@@ -171,6 +168,15 @@ func TestMetricProtocolVersion(t *testing.T) {
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, metricProtocolVersion(tt.in), tt.in)
 	}
+
+	t.Run("every version the SDK supports is kept as is", func(t *testing.T) {
+		versions := mcp.SupportedProtocolVersions()
+		require.NotEmpty(t, versions)
+
+		for _, v := range versions {
+			assert.Equal(t, v, metricProtocolVersion(v))
+		}
+	})
 }
 
 func attrMap(attrs []attribute.KeyValue) map[string]string {

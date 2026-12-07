@@ -6,30 +6,19 @@
 //go:generate go tool otelc pin --generate
 package tools
 
-// import (
-// 	_ "go.opentelemetry.io/otelc/instrumentation/go.opentelemetry.io/otel/init"
-// 	_ "go.opentelemetry.io/otelc/instrumentation/go.uber.org/zap"
-// 	_ "go.opentelemetry.io/otelc/instrumentation/log"
-// 	_ "go.opentelemetry.io/otelc/instrumentation/log/slog"
-// 	_ "go.opentelemetry.io/otelc/instrumentation/net/http/client"
-// 	_ "go.opentelemetry.io/otelc/instrumentation/net/http/server"
-// 	_ "go.opentelemetry.io/otelc/instrumentation/runtime"
-// )
-
 import (
 	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/server"
 	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/rs/zerolog"
 	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/go.uber.org/zap"
 	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/log/slog"
 
-	_ "go.opentelemetry.io/otelc/instrumentation/go.opentelemetry.io/otel"
-	_ "go.opentelemetry.io/otelc/instrumentation/go.opentelemetry.io/otel/init"
-	_ "go.opentelemetry.io/otelc/instrumentation/go.opentelemetry.io/otel/sdk/trace"
-	_ "go.opentelemetry.io/otelc/instrumentation/go.opentelemetry.io/otel/trace"
-	_ "go.opentelemetry.io/otelc/instrumentation/go.uber.org/zap"
-	_ "go.opentelemetry.io/otelc/instrumentation/log"
-	_ "go.opentelemetry.io/otelc/instrumentation/log/slog"
-	_ "go.opentelemetry.io/otelc/instrumentation/net/http/client"
-	_ "go.opentelemetry.io/otelc/instrumentation/net/http/server"
-	_ "go.opentelemetry.io/otelc/instrumentation/runtime"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/init"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/otelcotel"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/sdk/trace/otelctrace"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/trace/otelctrace"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.uber.org/zap/otelczap"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/log/otelclog"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/log/slog/otelcslog"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/client"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/server"
 )

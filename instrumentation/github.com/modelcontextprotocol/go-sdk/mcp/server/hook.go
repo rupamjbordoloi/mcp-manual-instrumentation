@@ -5,7 +5,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otelc/pkg/runtime"
+	"go.opentelemetry.io/otelc-contrib/pkg/runtime"
 )
 
 const (
@@ -18,7 +18,6 @@ const (
 	attrErrorType           = "error.type"
 	attrRPCSystemName       = "rpc.system.name"
 	attrRPCMethod           = "rpc.method"
-	attrToolNameLegacy      = "tool.name"
 	attrToolSuccess         = "tool.success"
 	attrNetworkTransport    = "network.transport"
 	attrNetworkProtocolName = "network.protocol.name"

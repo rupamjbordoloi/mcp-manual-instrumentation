@@ -11,18 +11,10 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
-	"go.opentelemetry.io/otelc/pkg/runtime"
+	"go.opentelemetry.io/otelc-contrib/pkg/runtime"
 )
 
 const (
-	// Attribute names and values used only by metrics.
-	attrMCPMessageDirection    = "mcp.message.direction"
-	attrHTTPRequestMethod      = "http.request.method"
-	attrHTTPResponseStatusCode = "http.response.status_code"
-
-	directionReceived = "received"
-	directionSent     = "sent"
-
 	// otherAttrValue replaces any client-controlled attribute value that is
 	// not on a known, bounded list, so a client cannot inflate metric
 	// cardinality by sending arbitrary strings.
@@ -66,10 +58,9 @@ type serverMetrics struct {
 	sessionRequest  metric.Int64Counter       // mcp.session.request
 	sessionDuration metric.Float64Histogram   // mcp.session.duration
 
-	// Transport and protocol layer.
-	transportErrors metric.Int64Counter   // mcp.transport.errors.total
-	serverError     metric.Int64Counter   // mcp.server.error
-	messageSize     metric.Int64Histogram // mcp.message.size
+	// Protocol layer. HTTP-level request counts, status codes and body sizes
+	// come from otelc-contrib's net/http server instrumentation.
+	serverError metric.Int64Counter // mcp.server.error
 
 	// Agentic accounting.
 	resourceReads metric.Int64Counter // mcp.resource.reads.total
@@ -123,13 +114,8 @@ func newServerMetrics(meter metric.Meter) *serverMetrics {
 			"The duration of the MCP session as observed on the MCP server.",
 			durationBuckets),
 
-		transportErrors: counter(meter, "mcp.transport.errors.total", "{error}",
-			"Number of MCP transport requests that completed with an HTTP status of 400 or above."),
 		serverError: counter(meter, "mcp.server.error", "{error}",
 			"Number of MCP requests, of any method, that failed with a protocol error or an isError result."),
-		messageSize: intHistogram(meter, "mcp.message.size", "By",
-			"Size in bytes of the MCP message bodies exchanged over the Streamable HTTP transport, by direction. Sent sizes include SSE framing.",
-			messageSizeBuckets),
 
 		resourceReads: counter(meter, "mcp.resource.reads.total", "{read}",
 			"Number of MCP resources/read requests."),
@@ -199,21 +185,18 @@ var (
 	registeredTools sync.Map // map[string]struct{}
 
 	// knownProtocolVersions guards mcp.protocol.version against an
-	// unbounded value from the client.
-	//
-	// This is a static list rather than one derived from the SDK: older
-	// SDK versions don't export an accessor for it (mcp.SupportedProtocolVersions
-	// was added later), and the set of MCP protocol revisions changes rarely
-	// enough that maintaining it here is low cost. Values are the ones
-	// go-sdk's mcp/shared.go defines as of this writing; update this list
-	// when a new MCP protocol revision ships.
-	knownProtocolVersions = map[string]struct{}{
-		"2026-07-28": {},
-		"2025-11-25": {},
-		"2025-06-18": {},
-		"2025-03-26": {},
-		"2024-11-05": {},
-	}
+	// unbounded value from the client. It is the set of versions the SDK the
+	// application is built with supports, so it follows SDK upgrades.
+	knownProtocolVersions = sync.OnceValue(func() map[string]struct{} {
+		versions := mcp.SupportedProtocolVersions()
+		known := make(map[string]struct{}, len(versions))
+
+		for _, v := range versions {
+			known[v] = struct{}{}
+		}
+
+		return known
+	})
 )
 
 func registerTool(name string) {
@@ -236,7 +219,7 @@ func metricProtocolVersion(version string) string {
 		return ""
 	}
 
-	if _, ok := knownProtocolVersions[version]; ok {
+	if _, ok := knownProtocolVersions()[version]; ok {
 		return version
 	}
 

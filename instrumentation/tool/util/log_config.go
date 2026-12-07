@@ -14,7 +14,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
-	"go.opentelemetry.io/otelc/pkg/runtime"
+	"go.opentelemetry.io/otelc-contrib/pkg/runtime"
 )
 
 // Attribute keys under which the trace and span IDs are added to exported
@@ -48,16 +48,11 @@ func WithActiveSpan(ctx context.Context) context.Context {
 		return ctx
 	}
 
-	// Preferred: the live span itself, which keeps its trace flags.
 	if span := runtime.GetSpanFromGLS(); span != nil && span.SpanContext().IsValid() {
 		return trace.ContextWithSpan(ctx, span)
 	}
 
-	// Fallback: rebuild the span context from the IDs. The instrumentation
-	// modules are versioned separately from the runtime, and an older one
-	// registers GetTraceAndSpanID but not GetSpanFromGLS, in which case the
-	// call above always returns nil.
-	return withSpanIDs(ctx)
+	return ctx
 }
 
 // SpanIDs returns the hex trace and span IDs of the span carried by ctx, or
@@ -69,16 +64,6 @@ func SpanIDs(ctx context.Context) (traceID, spanID string) {
 	}
 
 	return sc.TraceID().String(), sc.SpanID().String()
-}
-
-// withSpanIDs adds the goroutine's active trace and span IDs to ctx. The IDs
-// carry no sampling decision, so WithSpanIDs marks the context sampled: a span
-// that is active on the goroutine was started by the SDK.
-func withSpanIDs(ctx context.Context) context.Context {
-	traceHex, spanHex := runtime.GetTraceAndSpanID()
-	ctx, _ = WithSpanIDs(ctx, traceHex, spanHex)
-
-	return ctx
 }
 
 // WithSpanIDs returns ctx carrying a span context built from hex trace and

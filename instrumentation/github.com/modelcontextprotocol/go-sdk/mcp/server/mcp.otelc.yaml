@@ -62,21 +62,6 @@ mcp_server_add_tool:
         after: AfterServerAddTool
         path: "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/server"
 
-# Outer HTTP handler: sees every request, including ones rejected before they
-# reach a session. Feeds mcp.transport.errors.total and mcp.message.size.
-# (mcp_server_streamable_http_request below hooks the inner per-session
-# transport for trace-context bridging instead.)
-mcp_server_transport_request:
-  target: github.com/modelcontextprotocol/go-sdk/mcp
-  where:
-    func: ServeHTTP
-    recv: "*StreamableHTTPHandler"
-  do:
-    - inject_hooks:
-        before: BeforeTransportRequest
-        after: AfterTransportRequest
-        path: "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/server"
-
 # BeforeStreamableHTTP bridges the current HTTP server span into the
 # JSON-RPC request (see hook.go); serverProtocolMiddleware depends on that
 # bridge to correctly parent tools/call under its own HTTP request instead
@@ -97,26 +82,6 @@ mcp_server_streamable_http_request:
         before: BeforeStreamableHTTP
         path: "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/server"
 
-# Wraps the MCP handler with otelhttp for HTTP server metrics only. otelhttp
-# also does tracing work by default, so it is told not to:
-#
-#   WithTracerProvider(noop...)  stops it creating spans.
-#   WithPropagators(<empty>)     stops it extracting the incoming traceparent
-#                                into the request context. Left on, that
-#                                replaces the HTTP server span otelc started
-#                                with the client's span. BeforeStreamableHTTP
-#                                bridges the span in that context, so the MCP
-#                                span would become a sibling of the HTTP server
-#                                span instead of its child.
-http_metrics_wrap:
-  target: "**"
-  where:
-    function_call: github.com/modelcontextprotocol/go-sdk/mcp.NewStreamableHTTPHandler
-  do:
-    - wrap_call:
-        replace: |-
-          otelhttp.NewHandler({{ . }}, "mcp", otelhttp.WithTracerProvider(noop.NewTracerProvider()), otelhttp.WithPropagators(propagation.NewCompositeTextMapPropagator()))
-  imports:
-    otelhttp: "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
-    noop: "go.opentelemetry.io/otel/trace/noop"
-    propagation: "go.opentelemetry.io/otel/propagation"
+# HTTP server metrics (http.server.request.duration, http.server.active_requests,
+# http.server.{request,response}.body.size) come from otelc-contrib's net/http
+# server instrumentation (otelchttp/server), so no rule here wraps the handler.

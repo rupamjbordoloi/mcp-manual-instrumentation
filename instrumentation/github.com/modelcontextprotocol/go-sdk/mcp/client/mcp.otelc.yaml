@@ -29,6 +29,8 @@ mcp_client_close:
         after: AfterClose
         path: "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/client"
 
+# Releases the dedicated shutdown-span provider. The global SDK is shut down
+# by otelc-contrib's otel/init instrumentation when main returns.
 mcp_client_shutdown_on_exit:
   target: main
   where:

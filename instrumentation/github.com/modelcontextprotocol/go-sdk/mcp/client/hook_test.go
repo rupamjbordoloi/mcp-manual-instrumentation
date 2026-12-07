@@ -552,7 +552,6 @@ func TestToolCallSpan(t *testing.T) {
 		assert.Equal(t, "tools/call", attrs[attrRPCMethod])
 		assert.Equal(t, "greet", attrs[attrGenAIToolName])
 		assert.Equal(t, genAIOperationExecuteTool, attrs[attrGenAIOperationName])
-		assert.Equal(t, "greet", attrs[attrToolNameLegacy])
 		assert.Equal(t, codes.Ok, s.Status().Code)
 
 		if result := h.session.InitializeResult(); result != nil && result.ProtocolVersion != "" {
@@ -569,7 +568,6 @@ func TestToolCallSpan(t *testing.T) {
 		attrs := spanAttrs(h.tel.span(t, "tools/list"))
 		assert.NotContains(t, attrs, attrGenAIToolName)
 		assert.NotContains(t, attrs, attrGenAIOperationName)
-		assert.NotContains(t, attrs, attrToolNameLegacy)
 	})
 
 	t.Run("an isError result fails the span with tool_error", func(t *testing.T) {

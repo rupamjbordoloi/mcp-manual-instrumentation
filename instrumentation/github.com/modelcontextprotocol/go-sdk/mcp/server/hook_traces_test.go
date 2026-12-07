@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -17,7 +16,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otelc/pkg/hook/hooktest"
-	"go.opentelemetry.io/otelc/pkg/runtime"
 )
 
 var (
@@ -29,33 +27,6 @@ var (
 func spanContext(span trace.SpanID, remote bool) trace.SpanContext {
 	return trace.NewSpanContext(trace.SpanContextConfig{
 		TraceID: testTraceID, SpanID: span, TraceFlags: trace.FlagsSampled, Remote: remote,
-	})
-}
-
-// goroutineSpan sets what the otelc runtime reports as the goroutine's active
-// span: through GetSpanFromGLS (current instrumentation) and/or
-// GetTraceAndSpanID (older instrumentation). sc.IsValid() == false reports none.
-func goroutineSpan(t *testing.T, sc trace.SpanContext, viaSpan, viaIDs bool) {
-	t.Helper()
-
-	runtime.RegisterSpanFromGLSFunc(func() trace.Span {
-		if !viaSpan || !sc.IsValid() {
-			return nil
-		}
-
-		return trace.SpanFromContext(trace.ContextWithSpanContext(context.Background(), sc))
-	})
-	runtime.RegisterTraceAndSpanIDFunc(func() (string, string) {
-		if !viaIDs || !sc.IsValid() {
-			return "", ""
-		}
-
-		return sc.TraceID().String(), sc.SpanID().String()
-	})
-
-	t.Cleanup(func() {
-		runtime.RegisterSpanFromGLSFunc(func() trace.Span { return nil })
-		runtime.RegisterTraceAndSpanIDFunc(func() (string, string) { return "", "" })
 	})
 }
 
@@ -168,7 +139,6 @@ func TestToolHooks(t *testing.T) {
 		assert.Equal(t, "tools/call", attrs[attrMCPMethodName])
 		assert.Equal(t, "greet", attrs[attrGenAIToolName])
 		assert.Equal(t, genAIOperationExecuteTool, attrs[attrGenAIOperationName])
-		assert.Equal(t, "greet", attrs[attrToolNameLegacy])
 		assert.Equal(t, "jsonrpc", attrs[attrRPCSystemName])
 		assert.Equal(t, "tools/call", attrs[attrRPCMethod])
 		assert.NotEmpty(t, attrs[attrMCPProtocolVersion])
@@ -646,7 +616,6 @@ func TestBeforeStreamableHTTP(t *testing.T) {
 	}
 
 	t.Run("a POST carries the HTTP server span in a traceparent", func(t *testing.T) {
-		goroutineSpan(t, trace.SpanContext{}, false, false)
 
 		header, ictx, req := bridge(t, http.MethodPost, spanContext(testServerSpan, false))
 
@@ -655,7 +624,6 @@ func TestBeforeStreamableHTTP(t *testing.T) {
 	})
 
 	t.Run("a GET is never bridged: it is the long-lived stream", func(t *testing.T) {
-		goroutineSpan(t, trace.SpanContext{}, false, false)
 
 		header, _, _ := bridge(t, http.MethodGet, spanContext(testServerSpan, false))
 
@@ -663,7 +631,6 @@ func TestBeforeStreamableHTTP(t *testing.T) {
 	})
 
 	t.Run("no span anywhere: nothing is bridged", func(t *testing.T) {
-		goroutineSpan(t, trace.SpanContext{}, false, false)
 
 		header, _, _ := bridge(t, http.MethodPost, trace.SpanContext{})
 
@@ -671,7 +638,6 @@ func TestBeforeStreamableHTTP(t *testing.T) {
 	})
 
 	t.Run("a client-supplied bridge header is overwritten, not trusted", func(t *testing.T) {
-		goroutineSpan(t, trace.SpanContext{}, false, false)
 		req := httptest.NewRequest(http.MethodPost, "/", nil).
 			WithContext(trace.ContextWithSpanContext(context.Background(), spanContext(testServerSpan, false)))
 		req.Header.Set(httpSpanContextHeader, "00-"+testTraceID.String()+"-"+testClientSpan.String()+"-01")
@@ -682,17 +648,7 @@ func TestBeforeStreamableHTTP(t *testing.T) {
 		assert.NotContains(t, req.Header.Get(httpSpanContextHeader), testClientSpan.String())
 	})
 
-	t.Run("the context's extracted client span is not bridged when the goroutine's server span is available", func(t *testing.T) {
-		goroutineSpan(t, spanContext(testServerSpan, false), true, true)
-
-		header, _, _ := bridge(t, http.MethodPost, spanContext(testClientSpan, true))
-
-		assert.Contains(t, header, testServerSpan.String())
-		assert.NotContains(t, header, testClientSpan.String())
-	})
-
 	t.Run("a propagator that injects nothing bridges nothing and leaves the request alone", func(t *testing.T) {
-		goroutineSpan(t, trace.SpanContext{}, false, false)
 		previous := otel.GetTextMapPropagator()
 		otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator())
 		t.Cleanup(func() { otel.SetTextMapPropagator(previous) })
@@ -704,71 +660,10 @@ func TestBeforeStreamableHTTP(t *testing.T) {
 	})
 
 	t.Run("disabled: nothing is bridged", func(t *testing.T) {
-		goroutineSpan(t, trace.SpanContext{}, false, false)
 		t.Setenv("OTEL_GO_DISABLED_INSTRUMENTATIONS", instrumentationKey)
 
 		header, _, _ := bridge(t, http.MethodPost, spanContext(testServerSpan, false))
 
 		assert.Empty(t, header)
-	})
-
-	t.Run("a context span and the GLS fallback agree on the header format", func(t *testing.T) {
-		goroutineSpan(t, spanContext(testServerSpan, false), false, true)
-
-		header, _, _ := bridge(t, http.MethodPost, spanContext(testClientSpan, true))
-
-		assert.True(t, strings.HasPrefix(header, "00-"+testTraceID.String()+"-"+testServerSpan.String()))
-	})
-}
-
-func TestHTTPServerSpanContext(t *testing.T) {
-	local := spanContext(testServerSpan, false)
-	remote := spanContext(testClientSpan, true)
-	withSpan := func(sc trace.SpanContext) context.Context {
-		return trace.ContextWithSpanContext(context.Background(), sc)
-	}
-
-	tests := []struct {
-		name         string
-		ctx          context.Context
-		goroutine    trace.SpanContext
-		viaSpan      bool
-		viaIDs       bool
-		wantSpan     trace.SpanID
-		wantNoResult bool
-	}{
-		{"a local span in the context is the server span", withSpan(local), spanContext(testClientSpan, false), true, true, testServerSpan, false},
-		{"a local span in the context wins even without goroutine storage", withSpan(local), trace.SpanContext{}, false, false, testServerSpan, false},
-		{"a remote span in the context means the parent was extracted: use the goroutine's span", withSpan(remote), local, true, false, testServerSpan, false},
-		{"...through GetTraceAndSpanID when only that is registered", withSpan(remote), local, false, true, testServerSpan, false},
-		{"...preferring the span accessor over the IDs", withSpan(remote), local, true, true, testServerSpan, false},
-		{"a remote span with no goroutine span is better than nothing", withSpan(remote), trace.SpanContext{}, false, false, testClientSpan, false},
-		{"nothing at all", context.Background(), trace.SpanContext{}, false, false, trace.SpanID{}, true},
-		{"no context span, goroutine span available", context.Background(), local, true, false, testServerSpan, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			goroutineSpan(t, tt.goroutine, tt.viaSpan, tt.viaIDs)
-
-			got := httpServerSpanContext(tt.ctx)
-
-			if tt.wantNoResult {
-				assert.False(t, got.IsValid())
-
-				return
-			}
-
-			assert.Equal(t, tt.wantSpan, got.SpanID())
-			assert.Equal(t, testTraceID, got.TraceID())
-		})
-	}
-
-	t.Run("malformed goroutine IDs fall back to the context", func(t *testing.T) {
-		runtime.RegisterSpanFromGLSFunc(func() trace.Span { return nil })
-		runtime.RegisterTraceAndSpanIDFunc(func() (string, string) { return "zz", "zz" })
-		t.Cleanup(func() { runtime.RegisterTraceAndSpanIDFunc(func() (string, string) { return "", "" }) })
-
-		assert.Equal(t, testClientSpan, httpServerSpanContext(withSpan(remote)).SpanID())
 	})
 }

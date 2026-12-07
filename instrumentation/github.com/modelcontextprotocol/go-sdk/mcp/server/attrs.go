@@ -1,9 +1,7 @@
 package server
 
-const ProtocolVersion = "2025-06-18"
-
 const (
-	instrumentationName = "go.opentelemetry.io/otelc/instrumentation/mcp/server"
+	instrumentationName = "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/server"
 	instrumentationKey  = "MCP"
 )
 

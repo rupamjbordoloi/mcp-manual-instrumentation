@@ -11,8 +11,8 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otelc-contrib/pkg/runtime"
 	"go.opentelemetry.io/otelc/pkg/hook"
-	"go.opentelemetry.io/otelc/pkg/runtime"
 )
 
 // tracer returns this package's tracer, creating it on first use. Call sites
@@ -101,10 +101,6 @@ func BeforeCallTool(
 		attribute.String(attrMCPMethodName, "tools/call"),
 		attribute.String(attrGenAIToolName, toolName),
 		attribute.String(attrGenAIOperationName, genAIOperationExecuteTool),
-
-		// Keep the old attribute temporarily for backwards compatibility with
-		// existing dashboards built from this instrumentation.
-		attribute.String(attrToolNameLegacy, toolName),
 
 		attribute.String(attrRPCSystemName, "jsonrpc"),
 		attribute.String(attrRPCMethod, "tools/call"),
@@ -325,50 +321,6 @@ func serverProtocolMiddleware(next mcp.MethodHandler) mcp.MethodHandler {
 	}
 }
 
-// httpServerSpanContext returns the span context of the HTTP server span for
-// the request being handled.
-//
-// Normally that is the span in the request context. It is not when something
-// between otelc's net/http instrumentation and this hook has extracted the
-// incoming traceparent into the context again, as an otelhttp handler does
-// unless it is built without propagators (see http_metrics_wrap in
-// mcp.otelc.yaml). The context then holds the client's span, marked remote,
-// and the server span is gone. Bridging that would make the MCP span a sibling
-// of the HTTP server span instead of its child.
-//
-// So a remote span context in the request means "the parent was extracted",
-// not "this is the server span", and the span active on the goroutine is tried
-// instead. The request context stays the last resort.
-func httpServerSpanContext(ctx context.Context) trace.SpanContext {
-	ctxSC := trace.SpanContextFromContext(ctx)
-	if ctxSC.IsValid() && !ctxSC.IsRemote() {
-		return ctxSC
-	}
-
-	if span := runtime.GetSpanFromGLS(); span != nil {
-		if sc := span.SpanContext(); sc.IsValid() {
-			return sc
-		}
-	}
-
-	// An older instrumentation module registers GetTraceAndSpanID but not
-	// GetSpanFromGLS, in which case the call above always returns nil.
-	if traceHex, spanHex := runtime.GetTraceAndSpanID(); traceHex != "" && spanHex != "" {
-		traceID, traceErr := trace.TraceIDFromHex(traceHex)
-		spanID, spanErr := trace.SpanIDFromHex(spanHex)
-
-		if traceErr == nil && spanErr == nil {
-			return trace.NewSpanContext(trace.SpanContextConfig{
-				TraceID:    traceID,
-				SpanID:     spanID,
-				TraceFlags: trace.FlagsSampled,
-			})
-		}
-	}
-
-	return ctxSC
-}
-
 // BeforeStreamableHTTP runs once per inbound HTTP request (this is
 // (*StreamableServerTransport).ServeHTTP — see mcp.otelc.yaml) and copies
 // the current HTTP traceparent into the request's RequestExtra.Header via
@@ -393,9 +345,11 @@ func BeforeStreamableHTTP(
 		return
 	}
 
+	// otelc's net/http server instrumentation puts the HTTP server span in
+	// the request context before the handler runs.
 	httpCtx := req.Context()
 
-	sc := httpServerSpanContext(httpCtx)
+	sc := trace.SpanContextFromContext(httpCtx)
 	if !sc.IsValid() {
 		logger.Debug("BeforeStreamableHTTP: no valid HTTP server span")
 		return

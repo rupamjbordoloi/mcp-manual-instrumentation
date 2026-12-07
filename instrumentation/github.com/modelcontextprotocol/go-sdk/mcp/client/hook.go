@@ -13,12 +13,12 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otelc-contrib/pkg/runtime"
 	"go.opentelemetry.io/otelc/pkg/hook"
-	"go.opentelemetry.io/otelc/pkg/runtime"
 )
 
 const (
-	instrumentationName = "go.opentelemetry.io/otelc/instrumentation/mcp/client"
+	instrumentationName = "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/client"
 	instrumentationKey  = "MCP"
 
 	// OpenTelemetry MCP / JSON-RPC semantic-convention attributes.
@@ -31,10 +31,6 @@ const (
 
 	attrRPCSystemName = "rpc.system.name"
 	attrRPCMethod     = "rpc.method"
-
-	// Retained temporarily for backwards compatibility with dashboards that
-	// were created from the previous instrumentation.
-	attrToolNameLegacy = "mcp.tool.name"
 
 	attrToolSuccess = "tool.success"
 	attrErrorType   = "error.type"
@@ -265,9 +261,6 @@ func clientProtocolMiddleware(next mcp.MethodHandler) mcp.MethodHandler {
 				attributes,
 				attribute.String(attrGenAIToolName, toolName),
 				attribute.String(attrGenAIOperationName, genAIOperationExecuteTool),
-
-				// Backwards compatibility with the previous instrumentation.
-				attribute.String(attrToolNameLegacy, toolName),
 			)
 		}
 
@@ -710,18 +703,16 @@ func appendMCPContextToSpan(span trace.Span, protocolVersion string, sessionID s
 
 // ---- Process shutdown ----
 
+// AfterMain releases the dedicated shutdown-span provider when main returns.
+// The global SDK providers are flushed and shut down by otelc-contrib's
+// otel/init instrumentation (its shutdown_on_main_return rule), so they are
+// not shut down again here.
 func AfterMain(ictx hook.HookContext) {
 	ctx, cancel := context.WithTimeout(
 		context.Background(),
 		5*time.Second,
 	)
 	defer cancel()
-
-	if err := runtime.Shutdown(ctx); err != nil {
-		logger.Error("error flushing telemetry during shutdown", "error", err)
-	} else {
-		logger.Info("OpenTelemetry SDK shutdown completed successfully")
-	}
 
 	// mcp.session/mcp.shutdown were already synchronously exported when
 	// End() was called (sdktrace.WithSyncer), so this only releases the

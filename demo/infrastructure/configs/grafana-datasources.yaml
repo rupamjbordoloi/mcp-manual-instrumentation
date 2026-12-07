@@ -33,7 +33,7 @@ datasources:
         spanStartTimeShift: -1m
         spanEndTimeShift: 1m
         # Updated to the current stable HTTP semconv attribute names, as
-        # actually emitted by otelhttp 0.71.0 (confirmed via the collector's
+        # emitted by otelc-contrib's net/http server instrumentation (otelchttp; confirmed via the collector's
         # debug exporter): http.request.method / http.response.status_code.
         # The old http.target / http.status_code / http.method names are from
         # the pre-2023 unstable semconv and are no longer produced.

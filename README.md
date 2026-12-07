@@ -107,7 +107,7 @@ available.
 
 ## 3.1 Go
 
-**Go 1.25 or newer** is required for this project.
+**Go 1.26 or newer** (otelc v1.3.0 requires it) is required for this project.
 
 Verify:
 
@@ -118,7 +118,7 @@ go version
 Expected:
 
 ``` text
-go version go1.25.x ...
+go version go1.26.x ...
 ```
 
 ## 3.2 Go application
@@ -132,6 +132,10 @@ go env GOMOD
 ```
 
 The command should return the path to the application's `go.mod`.
+
+The application must use `github.com/modelcontextprotocol/go-sdk` **v1.8.0
+or newer**. The instrumentation reads the SDK's supported MCP protocol
+versions through `mcp.SupportedProtocolVersions`, which was added in v1.8.0.
 
 ## 3.3 Network access
 
@@ -232,12 +236,11 @@ package tools
 import (
     _ "library/server"
 
-    _ "go.opentelemetry.io/otelc/instrumentation/go.opentelemetry.io/otel/init"
-    _ "go.opentelemetry.io/otelc/instrumentation/log"
-    _ "go.opentelemetry.io/otelc/instrumentation/log/slog"
-    _ "go.opentelemetry.io/otelc/instrumentation/net/http/client"
-    _ "go.opentelemetry.io/otelc/instrumentation/net/http/server"
-    _ "go.opentelemetry.io/otelc/instrumentation/runtime"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/init"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/log/otelclog"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/log/slog/otelcslog"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/client"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/server"
 )
 ```
 
@@ -277,12 +280,11 @@ package tools
 import (
     _ "library/client"
 
-    _ "go.opentelemetry.io/otelc/instrumentation/go.opentelemetry.io/otel/init"
-    _ "go.opentelemetry.io/otelc/instrumentation/log"
-    _ "go.opentelemetry.io/otelc/instrumentation/log/slog"
-    _ "go.opentelemetry.io/otelc/instrumentation/net/http/client"
-    _ "go.opentelemetry.io/otelc/instrumentation/net/http/server"
-    _ "go.opentelemetry.io/otelc/instrumentation/runtime"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/init"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/log/otelclog"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/log/slog/otelcslog"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/client"
+    _ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/server"
 )
 ```
 
@@ -1110,10 +1112,14 @@ platform rather than hard-coded into the application.
 - `mcp.session.active`(Gauge): Number of MCP sessions currently active on the server.
 - `mcp.session.request`(Counter): Number of MCP requests handled, excluding notifications, by method.
 - `mcp.session.duration`(Histogram): The duration of the MCP session as observed on the MCP server.
-- `mcp.transport.errors.total`(Counter): Number of MCP transport requests that completed with an HTTP status of 400 or above.
 - `mcp.server.error`(Counter): Number of MCP requests, of any method, that failed with a protocol error or an error response.
-- `mcp.message.size`(Histogram): Size in bytes of the MCP message bodies exchanged over the Streamable HTTP transport, by direction. Sent sizes include SSE framing.
 - `mcp.resource.reads.total`(Counter): Number of MCP resources/read requests.
+
+HTTP-level metrics for the Streamable HTTP transport (request duration and
+count by status code, active requests, request and response body sizes) come
+from otelc-contrib's net/http server instrumentation:
+`http.server.request.duration`, `http.server.active_requests`,
+`http.server.request.body.size` and `http.server.response.body.size`.
 
 The following information should be added to this section:
 
@@ -1421,7 +1427,7 @@ Use this checklist when onboarding an MCP application.
 
 ### Prerequisites
 
--   [ ] Go 1.25 or newer installed
+-   [ ] Go 1.26 or newer installed
 -   [ ] MCP application builds normally
 -   [ ] Application is a Go module
 -   [ ] Access to the approved Platform instrumentation library

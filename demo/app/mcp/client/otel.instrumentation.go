@@ -9,10 +9,9 @@ package tools
 import (
 	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/client"
 
-	_ "go.opentelemetry.io/otelc/instrumentation/go.opentelemetry.io/otel/init"
-	_ "go.opentelemetry.io/otelc/instrumentation/log"
-	_ "go.opentelemetry.io/otelc/instrumentation/log/slog"
-	_ "go.opentelemetry.io/otelc/instrumentation/net/http/client"
-	_ "go.opentelemetry.io/otelc/instrumentation/net/http/server"
-	_ "go.opentelemetry.io/otelc/instrumentation/runtime"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/init"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/log/otelclog"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/log/slog/otelcslog"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/client"
+	_ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/server"
 )

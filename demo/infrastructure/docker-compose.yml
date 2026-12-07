@@ -1,0 +1,93 @@
+services:
+  # Uncomment for a second, separately-configured collector instance for
+  # ad-hoc debugging (e.g. with the "debug" exporter enabled) without
+  # touching the main collector's config. Not required for normal operation.
+  # otel-collector-debug:
+  #   image: otel/opentelemetry-collector-contrib:latest
+  #   command: ["--config=/etc/otel-collector-config.yaml"]
+  #   volumes:
+  #     - ./otel-collector-config-debug.yaml:/etc/otel-collector-config.yaml
+  #   ports:
+  #     - "4317:4317"
+  #     - "4318:4318"
+
+  # OpenTelemetry Collector
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.141.0@sha256:b14234c4bc1b7364629af272e564913bb57bdc9736d45b8b6db5ab3417dc75f9
+
+    container_name: otel-collector
+    restart: unless-stopped
+
+    command:
+      - "--config=/etc/otelcol-contrib/config.yaml"
+
+    volumes:
+      - ./configs/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml
+    ports:
+      - "4317:4317" # OTLP gRPC receiver
+      - "4318:4318" # OTLP HTTP receiver
+      - "8889:8889" # Prometheus exporter (scraped by the prometheus service)
+
+    depends_on:
+      - tempo
+      - loki
+
+  # Prometheus Backend (Metrics)
+  prometheus:
+    image: prom/prometheus:v3.8.0@sha256:d936808bdea528155c0154a922cd42fd75716b8bb7ba302641350f9f3eaeba09
+    container_name: prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+    volumes:
+      - ./configs/prometheus-config.yaml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    depends_on:
+      - otel-collector
+
+  # Tempo Backend (Traces)
+  tempo:
+    image: grafana/tempo:latest
+    container_name: tempo
+    restart: unless-stopped
+    command:
+      - "-config.file=/etc/tempo.yaml"
+    volumes:
+      - ./configs/tempo-config.yaml:/etc/tempo.yaml
+    ports:
+      - "3200:3200" # Tempo UI/API (queried by Grafana)
+      # NOTE: 4317/4318 are intentionally NOT published to the host here -
+      # otel-collector already publishes those exact ports (see above), and
+      # two services can't both bind the same host port. That's fine: the
+      # otel-collector container reaches tempo:4317 over the internal
+      # Docker Compose network by service name, which doesn't require a
+      # "ports:" mapping at all - only host-external access would.
+
+  # Grafana Frontend (Visualization)
+  grafana:
+    image: grafana/grafana:13.0.1@sha256:0f86bada30d65ef9d0183b90c1e2682ac92d53d95da8bed322b984ea78a4a73a
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./configs/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
+
+    environment:
+      # - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+
+  loki:
+    image: grafana/loki:3.5.0
+    container_name: loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./configs/loki-config.yaml:/etc/loki/local-config.yaml
+    command:
+      - "-config.file=/etc/loki/local-config.yaml"

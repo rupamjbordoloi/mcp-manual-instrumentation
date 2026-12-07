@@ -37,6 +37,12 @@ instrumentation reads the SDK's supported MCP protocol versions through
 
 # 3. MCP server integration
 
+> **Shortcut:** in the application module, run `ps-otelc pin` (see
+> [the ps-otelc guide](ps-otelc.md)).
+> It finds the `mcp.NewServer` / `mcp.NewClient` calls and adds the matching
+> server or client import below for you. The rest of this section shows
+> the file it produces and how to write it by hand.
+
 ## 3.1 `otel.instrumentation.go`
 
 ``` go
@@ -334,6 +340,7 @@ recorded as `_OTHER`. Spans always carry the name the client sent.
 
 -   [ ] Add `otelc` as a Go tool (`go get -tool ...otelc@v1.3.0`)
 -   [ ] Add `otel.instrumentation.go` with the server or client import
+        (or run `ps-otelc pin`)
 -   [ ] Run `go mod tidy`
 
 ### Build
@@ -377,3 +384,10 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \
 
 For an MCP client, use the client imports (section 4.1) and
 `OTEL_SERVICE_NAME=mcp-client`.
+
+With the Platform wrapper, steps 1 to 3 become:
+
+``` bash
+ps-otelc pin                  # adds the MCP server or client import
+ps-otelc go build -o server .
+```

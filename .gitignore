@@ -1,2 +1,4 @@
 **/.otelc-build/
 **/*.exe
+/dist/
+/ps-otelc

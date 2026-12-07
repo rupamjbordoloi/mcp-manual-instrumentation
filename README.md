@@ -27,6 +27,10 @@ The developer integration is intentionally lightweight:
 4.  Configure telemetry through environment variables.
 5.  Run the application normally.
 
+The Platform wrapper [`ps-otelc`](docs/ps-otelc.md)
+installs `otelc` for you and fills in `otel.instrumentation.go`
+(steps 1 and 2) with a single `ps-otelc pin`.
+
 OpenTelemetry documents compile-time instrumentation as a build-time
 approach that injects instrumentation into the resulting binary rather
 than requiring a runtime agent.\
@@ -39,6 +43,11 @@ covering what it records, the imports to add, and a demo application.
 
 - [MCP clients and servers](docs/mcp.md) -- traces and metrics for
   `github.com/modelcontextprotocol/go-sdk` applications.
+
+Tools:
+
+- [ps-otelc](docs/ps-otelc.md) -- `otelc` wrapper that installs the
+  approved `otelc` and pins the Platform modules an application uses.
 
 ### Developers do NOT need to change
 
@@ -151,6 +160,21 @@ If a global `otelc` is not found, make sure the Go binary directory,
 > approach records it in `go.mod`) instead of relying on `@latest`, so
 > that application builds remain reproducible.
 
+## 4.1 Platform wrapper: `ps-otelc` (recommended)
+
+`ps-otelc` (`cmd/ps-otelc`) wraps `otelc`: it installs the approved
+`otelc` version for you, and `ps-otelc pin` also adds the Platform
+modules the application uses to `otel.instrumentation.go`.
+
+``` bash
+go install github.hdfcbank.com/HDFCBANK/ps-otel/cmd/ps-otelc@latest
+ps-otelc pin
+ps-otelc go build .
+```
+
+See the [ps-otelc guide](docs/ps-otelc.md) for installing, building,
+how it picks modules, and troubleshooting.
+
 ------------------------------------------------------------------------
 
 # 5. Add `otel.instrumentation.go`
@@ -244,9 +268,9 @@ or run the pin command directly:
 go tool otelc pin --generate
 ```
 
-> **Important:** `otelc pin` only knows the `otelc-contrib` modules. If
-> the file is regenerated, verify that the Platform instrumentation
-> imports are still present.
+> **Important:** `otelc pin` only knows the `otelc-contrib` modules. Use
+> [`ps-otelc pin`](docs/ps-otelc.md) to add the Platform modules as well, or
+> add their imports by hand from the guide under `docs/`.
 
 ------------------------------------------------------------------------
 
@@ -265,7 +289,11 @@ This replaces the normal:
 go build .
 ```
 
-for instrumented builds.
+for instrumented builds. With the Platform wrapper the same build is:
+
+``` bash
+ps-otelc go build .
+```
 
 ### What happens during the build?
 
@@ -815,7 +843,10 @@ OTEL_LOGS_EXPORTER=otlp
 
 Do not depend on a developer's local global installation of `otelc`.
 The CI pipeline should use the `otelc` version pinned in `go.mod`, or
-otherwise provide the approved version explicitly.
+otherwise provide the approved version explicitly. `ps-otelc go build .`
+also works in CI and always uses the approved `otelc` version; keep
+running `ps-otelc pin` locally and commit its result, so CI builds use
+the reviewed `otel.instrumentation.go`.
 
 ------------------------------------------------------------------------
 
@@ -876,7 +907,8 @@ Do not use only `go build .` when testing compile-time instrumentation.
 ## 22.4 Instrumentation disappears after regeneration
 
 If `otel.instrumentation.go` is regenerated using `otelc pin`, verify
-that the Platform instrumentation imports are still present.
+that the Platform instrumentation imports are still present, or run
+`ps-otelc pin`, which adds any that are missing.
 
 ## 22.5 Build takes significantly longer
 
@@ -916,6 +948,7 @@ instrumented build or after dependency/cache changes.
 |  Instrumentation owner           | Platform Solution Team |
 |  Instrumentation module          | `github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation` |
 |  Approved `otelc` version        | `v1.3.0` |
+|  Wrapper CLI                     | `github.hdfcbank.com/HDFCBANK/ps-otel/cmd/ps-otelc` |
 |  Approved OpenTelemetry version  | `[TBD]` |
 |  Collector endpoint              | `[TBD]` |
 |  Grafana URL                     | `[TBD]` |

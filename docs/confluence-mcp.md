@@ -261,7 +261,12 @@ curl -X POST http://localhost:8090/call \
 
 # 6. Trace examples
 
-The MCP client creates one session and reuses it for later tool calls. Each tool call gets its own trace, from the client request through the server's HTTP span to the `tools/call` span and the tool's own span.
+The MCP client creates one session and reuses it for later tool calls. The session and the tool calls are separate traces:
+
+- **Session trace:** one trace for the whole session, rooted at the client's `mcp.session` span. It holds the session setup and the shutdown.
+- **Tool-call traces:** every request that calls tools gets its own trace, from the client request through the server's HTTP span to the `tools/call` span and the tool's own span. Tool calls are not children of the session trace.
+
+The tool-call spans carry the `mcp.session.id` attribute (except with the stateless 2026-07-28 protocol), which links them to their session.
 
 ## 6.1 MCP session trace
 
@@ -298,7 +303,7 @@ mcp-server            tool.greet
 
 ## 6.3 Multiple MCP tool-call trace
 
-**Description:** Grafana trace showing several MCP tool calls (greet and bye) made in the same request and session.
+**Description:** Grafana trace showing several MCP tool calls (greet and bye) made in the same request and session. The demo client runs them in parallel, so they are siblings in one trace. Grafana prints the service name on a row only when it differs from the row directly above, so the two chains can look different even though they have the same spans.
 
 ```text
 mcp-client  POST /call
@@ -322,15 +327,30 @@ mcp-server            tool.bye
 2. Go to Explore and select the Tempo (traces) data source.
 3. Search for the service `mcp-server` or `mcp-client`.
 4. Open a trace.
-5. Check that the client spans, the HTTP spans and the MCP server spans appear in one trace.
+5. In a tool-call trace, check that the client spans, the HTTP spans and the MCP server spans appear together. The session spans are in a separate trace.
 
-Metrics are in Explore under Prometheus (query the `mcp_*` metrics), and logs are under Loki.
+Metrics are in Explore under Prometheus (query the `mcp_*` metrics). The MCP demo does not export logs, so Loki stays empty (see 6.5).
 
 If nothing shows up, watch the collector logs:
 
 ```bash
 podman compose logs --tail 0 -f otel-collector
 ```
+
+## 6.5 Check the instrumentation from the console
+
+The demo tools write plain `log.Printf` lines, with no OpenTelemetry code. In an instrumented build, the `log/otelclog` module appends the trace and span ID of the active span to each line in the server console:
+
+```text
+greet: processing request for HDFC trace_id=20ed7679205ef0f164317b7d38c158f3 span_id=26fb327aab8ccea0
+bye: processing request for HDFC trace_id=20ed7679205ef0f164317b7d38c158f3 span_id=55c3f92e1b0d1a58
+greet: done for HDFC trace_id=20ed7679205ef0f164317b7d38c158f3 span_id=26fb327aab8ccea0
+```
+
+- The `span_id` is the `tool.greet` or `tool.bye` span, and the `trace_id` is the tool-call trace in Tempo.
+- No IDs on the tool lines means the binary was built with plain `go build`, or `logs/log` is in `OTEL_GO_DISABLED_INSTRUMENTATIONS`.
+- Startup lines never have IDs, because no span is active then.
+- These modules only add the IDs to the console output. They do not send logs to the collector, so the lines do not appear in Loki.
 
 # 7. Environment variables
 
@@ -398,8 +418,9 @@ Check that:
 
 - The application was built with `ps-otelc go build`, not only `go build`.
 - `otel.instrumentation.go` exists in the module root.
-- `OTEL_EXPORTER_OTLP_ENDPOINT` points to the collector (`http://localhost:4318` locally).
+- `OTEL_EXPORTER_OTLP_ENDPOINT` points to the collector (`http://localhost:4318` locally). Without it the exporter uses `https://localhost:4318`, the local collector only speaks plain HTTP, and every export fails silently. Set `OTEL_LOG_LEVEL=debug` to see export errors.
 - `OTEL_SERVICE_NAME` is set.
+- The server console shows `trace_id=... span_id=...` on the tool log lines (see 6.5). If not, the binary is not instrumented.
 - The containers are running.
 
 ```bash
@@ -467,9 +488,10 @@ Only tools registered with `mcp.AddTool` or `(*mcp.Server).AddTool` are used as 
 
 **Validation**
 
-- MCP session and tool-call traces appear in Grafana
+- The MCP session trace and the tool-call traces appear in Grafana as separate traces
+- In each tool-call trace, the client and server spans are connected
 - `mcp_*` metrics appear in Prometheus
-- Client and server spans are connected in one trace
+- Tool log lines in the server console end with `trace_id` and `span_id`
 
 # 11. References
 

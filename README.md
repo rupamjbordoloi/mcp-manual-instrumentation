@@ -1,11 +1,3 @@
-# Go Applications -- OpenTelemetry Compile-Time Auto-Instrumentation
-
-> **Audience:** Go developers adding OpenTelemetry to their services\
-> **Owner:** Platform Solution Team\
-> **Status:** Developer Integration Guide
-
-------------------------------------------------------------------------
-
 ## 1. Overview
 
 The Platform Solution Team provides Go instrumentation modules that add
@@ -190,36 +182,3 @@ reviewed `otel.instrumentation.go`; CI only runs `ps-otelc go build`.
 its own `otelc` setup. The runtime environment provides the `OTEL_*`
 configuration (section 5).
 
-------------------------------------------------------------------------
-
-# 8. Troubleshooting
-
-- `ps-otelc` problems (command not found, a Platform module not added):
-  [ps-otelc guide](docs/ps-otelc.md#troubleshooting).
-- No traces or metrics visible:
-  [MCP Confluence page, section 9](docs/confluence-mcp.md#9-troubleshooting).
-- MCP spans missing or misplaced, `_OTHER` tool names:
-  [MCP troubleshooting](docs/mcp.md#11-troubleshooting).
-
-## Build takes significantly longer
-
-Compile-time instrumentation performs additional work during the build
-because `otelc` (run by `ps-otelc`) intercepts compilation and applies
-instrumentation rules. A longer build time is expected, particularly on
-the first instrumented build or after dependency/cache changes.
-
-------------------------------------------------------------------------
-
-# 9. Platform Solution Team -- Maintainer Information
-
-|  |  |
-| --- | --- |
-|  Instrumentation owner           | Platform Solution Team |
-|  Instrumentation module          | `github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation` |
-|  Approved `otelc` version        | `v1.3.0` |
-|  Wrapper CLI                     | `github.hdfcbank.com/HDFCBANK/ps-otel/cmd/ps-otelc` |
-|  Approved OpenTelemetry version  | `[TBD]` |
-|  Collector endpoint              | `[TBD]` |
-|  Grafana URL                     | `[TBD]` |
-|  Support channel                 | `[TBD]` |
-|  Repository                      | `[TBD]` |

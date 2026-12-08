@@ -55,16 +55,13 @@ instrumentation reads the SDK's supported MCP protocol versions through
 package tools
 
 import (
-	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/server"
-
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/init"
-	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/otelcotel"
-	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/sdk/trace/otelctrace"
-	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/trace/otelctrace"
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/log/otelclog"
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/log/slog/otelcslog"
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/client"
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/server"
+
+	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/server"
 )
 ```
 
@@ -89,13 +86,13 @@ import (
 package tools
 
 import (
-	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/client"
-
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/go.opentelemetry.io/otel/init"
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/log/otelclog"
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/log/slog/otelcslog"
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/client"
 	_ "go.opentelemetry.io/otelc-contrib/instrumentation/net/http/otelchttp/server"
+
+	_ "github.hdfcbank.com/HDFCBANK/ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/client"
 )
 ```
 
@@ -115,16 +112,6 @@ tools. Neither contains OpenTelemetry code. Start the local stack first
 
 ## 5.1 MCP server
 
-### Windows
-
-``` bat
-cd demo\app\mcp\server
-
-ps-otelc go build .
-
-set "OTEL_SERVICE_NAME=mcp-server" && set "OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318" && set "OTEL_METRIC_EXPORT_INTERVAL=1000" && server.exe
-```
-
 ### macOS / Linux
 
 ``` bash
@@ -139,16 +126,6 @@ OTEL_METRIC_EXPORT_INTERVAL=1000 \
 ```
 
 ## 5.2 MCP client
-
-### Windows
-
-``` bat
-cd demo\app\mcp\client
-
-ps-otelc go build .
-
-set "OTEL_SERVICE_NAME=mcp-client" && set "OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318" && client.exe
-```
 
 ### macOS / Linux
 
@@ -170,12 +147,6 @@ Once the server and client are running, call tools through the client.
 
 ## 6.1 Single tool call
 
-### Windows
-
-``` bat
-curl -X POST http://localhost:8090/call -H "Content-Type: application/json" -d "{\"tools\": [{\"tool\": \"greet\", \"args\": {\"name\": \"HDFC\"}}]}"
-```
-
 ### macOS / Linux
 
 ``` bash
@@ -186,12 +157,6 @@ curl -X POST http://localhost:8090/call \
 
 ## 6.2 Another single tool call
 
-### Windows
-
-``` bat
-curl -X POST http://localhost:8090/call -H "Content-Type: application/json" -d "{\"tools\": [{\"tool\": \"bye\", \"args\": {\"name\": \"HDFC\"}}]}"
-```
-
 ### macOS / Linux
 
 ``` bash
@@ -201,12 +166,6 @@ curl -X POST http://localhost:8090/call \
 ```
 
 ## 6.3 Multiple tool calls
-
-### Windows
-
-``` bat
-curl -X POST http://localhost:8090/call -H "Content-Type: application/json" -d "{\"tools\": [{\"tool\": \"greet\", \"args\": {\"name\": \"HDFC\"}}, {\"tool\": \"bye\", \"args\": {\"name\": \"HDFC\"}}]}"
-```
 
 ### macOS / Linux
 
@@ -220,51 +179,95 @@ curl -X POST http://localhost:8090/call \
 
 # 7. MCP session and trace behavior
 
-The MCP client creates a session and reuses that session for subsequent
-MCP tool calls. The expected trace model is therefore:
+The MCP client creates one session and reuses it for later tool calls.
+The session and the tool calls are **separate traces**:
+
+- **Session trace:** one trace for the whole session, rooted at the
+  client's `mcp.session` span. It holds the session setup
+  (`initialize`, `notifications/initialized`) and the shutdown, and
+  stays open until the client closes the session.
+- **Tool-call traces:** every request that calls tools gets its own
+  trace, from the client request through the server's HTTP span to the
+  `tools/call <tool>` span and the tool's own span. Tool calls are not
+  children of the session trace.
+
+The tool-call spans carry the `mcp.session.id` attribute (except with
+the stateless 2026-07-28 protocol), which links them to their session.
+
+## 7.1 Session trace
 
 ``` text
-MCP Client Session
-        |
-        +---- Tool Call 1
-        |
-        +---- Tool Call 2
-        |
-        +---- Tool Call 3
+mcp-client  mcp.session
+mcp-client    server/discover
+mcp-client      POST
+mcp-server        POST
+mcp-server          initialize
+mcp-client      GET
+mcp-client      notifications/initialized
+mcp-client    mcp.shutdown
+mcp-client      DELETE
 ```
 
-Each tool call gets its own trace, from the client request through the
-server's HTTP span to the `tools/call <tool>` span and the tool's own
-span. The instrumentation makes the MCP interaction observable at both
-the session and tool-call levels.
+## 7.2 Single tool-call trace
+
+``` text
+mcp-client  POST /call
+mcp-client    tools/call greet
+mcp-client      POST
+mcp-server        POST
+mcp-server          tools/call greet
+mcp-server            tool.greet
+```
+
+## 7.3 Multiple tool-call trace
+
+The demo client runs the tools of one request in parallel, so they are
+siblings in the same trace:
+
+``` text
+mcp-client  POST /call
+mcp-client    tools/call greet
+mcp-client      POST
+mcp-server        POST
+mcp-server          tools/call greet
+mcp-server            tool.greet
+mcp-client    tools/call bye
+mcp-client      POST
+mcp-server        POST
+mcp-server          tools/call bye
+mcp-server            tool.bye
+```
+
+Grafana's trace view prints the service name on a row only when it
+differs from the row directly above, so the `greet` and `bye` chains can
+look different even though they have the same spans.
 
 In Grafana, search Tempo for the service names `mcp-server` and
 `mcp-client` (see the [quick start](quickstart.md), section 6).
 
-# 8. Trace examples
+------------------------------------------------------------------------
 
-The following screenshots should be added to this section.
+# 8. Check the instrumentation from the console
 
-## 8.1 MCP session trace
+The demo tools write plain `log.Printf` lines, with no OpenTelemetry
+code. In an instrumented build, the `log/otelclog` module appends the
+trace and span ID of the active span to each line:
 
-**Description:** Grafana trace showing the MCP client session and the
-associated server/client spans.
+``` text
+greet: processing request for HDFC trace_id=20ed7679205ef0f164317b7d38c158f3 span_id=26fb327aab8ccea0
+bye: processing request for HDFC trace_id=20ed7679205ef0f164317b7d38c158f3 span_id=55c3f92e1b0d1a58
+greet: done for HDFC trace_id=20ed7679205ef0f164317b7d38c158f3 span_id=26fb327aab8ccea0
+```
 
-> **\[INSERT IMAGE HERE -- Grafana MCP session trace\]**
+- The `span_id` is the `tool.greet` or `tool.bye` span, and the
+  `trace_id` is the tool-call trace in Tempo.
+- No IDs on the tool lines means the binary was built with plain
+  `go build`, or `logs/log` is in `OTEL_GO_DISABLED_INSTRUMENTATIONS`.
+- Startup lines never have IDs, because no span is active then.
 
-## 8.2 Single MCP tool-call trace
-
-**Description:** Grafana trace showing a single MCP tool invocation and
-its associated instrumentation.
-
-> **\[INSERT IMAGE HERE -- Grafana single tool-call trace\]**
-
-## 8.3 Multiple/parallel MCP tool-call trace
-
-**Description:** Grafana trace showing multiple MCP tool calls executed
-as part of the same request/session.
-
-> **\[INSERT IMAGE HERE -- Grafana multiple/parallel tool-call trace\]**
+These modules only add the IDs to the console output; they do not send
+logs to the collector, so the lines do not appear in Loki. Log export is
+covered by the log instrumentation, which is documented separately.
 
 ------------------------------------------------------------------------
 
@@ -356,7 +359,9 @@ recorded as `_OTHER`. Spans always carry the name the client sent.
 
 -   [ ] Verify client and server traces
 -   [ ] Verify the MCP session trace
--   [ ] Verify single and multiple tool-call traces
+-   [ ] Verify single and multiple tool-call traces, each separate
+        from the session trace
+-   [ ] Check that tool log lines end with `trace_id` and `span_id`
 -   [ ] Verify the `mcp.*` metrics in Prometheus
 
 ------------------------------------------------------------------------

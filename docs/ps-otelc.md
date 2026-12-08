@@ -1,9 +1,5 @@
 # ps-otelc -- Platform `otelc` wrapper
 
-> **Audience:** Go developers using the Platform instrumentation modules,
-> and maintainers of `cmd/ps-otelc`\
-> **Owner:** Platform Solution Team
-
 For prerequisites, `otel.instrumentation.go`, the local stack and the
 `OTEL_*` variables, see the [main README](../README.md).
 
@@ -105,19 +101,6 @@ Platform modules known to `ps-otelc`:
 | `mcp-server` | calls `mcp.NewServer` from `github.com/modelcontextprotocol/go-sdk/mcp` | `.../ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/server` |
 | `mcp-client` | calls `mcp.NewClient` from `github.com/modelcontextprotocol/go-sdk/mcp` | `.../ps-otel/instrumentation/github.com/modelcontextprotocol/go-sdk/mcp/client` |
 
-## Options and package patterns
-
-`otelc` global options go before the command and `pin` options after
-it, exactly as with `otelc`:
-
-``` bash
-ps-otelc --debug pin --prune=false
-ps-otelc pin ./cmd/api        # look at the dependencies of ./cmd/api only
-```
-
-Without package patterns, `ps-otelc` looks at every package in the
-module (`./...`).
-
 ## Notes
 
 - Do not use `go generate` for `otel.instrumentation.go`: its
@@ -161,26 +144,3 @@ with:
 ``` bash
 go test ./...       # in cmd/ps-otelc
 ```
-
-## Troubleshooting
-
-### `ps-otelc pin` skipped a Platform module
-
-`ps-otelc` prints why it skipped each module. `... is not a dependency`
-means no package being built imports the instrumented library; check the
-package patterns passed to `pin`. `... is never used` means the code
-never calls the function that selects the module (for example
-`mcp.NewServer`). If detection is wrong for your code, add the import to
-`otel.instrumentation.go` by hand; `ps-otelc pin` keeps it.
-
-### `ps-otelc` command not found
-
-`go install` puts `ps-otelc` in the Go binary directory. Check where
-that is:
-
-``` bash
-go env GOPATH
-```
-
-Then verify that `<gopath>/bin/ps-otelc` exists and add that directory
-to `PATH`.

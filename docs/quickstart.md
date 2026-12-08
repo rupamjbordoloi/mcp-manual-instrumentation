@@ -123,7 +123,15 @@ Open Grafana at <http://localhost:3000>.
 - **Traces:** Explore, then Tempo, then search for service `mcp-client`
   or `mcp-server`.
 - **Metrics:** Explore, then Prometheus, then query the `mcp_*` metrics.
-- **Logs:** Explore, then Loki.
+- **Logs:** the MCP demo does not export logs, so Loki stays empty.
+  Instead, check the server console: in an instrumented build each
+  `greet:` / `bye:` line ends with `trace_id=... span_id=...`, the IDs
+  of the tool span in Tempo.
+
+Each tool-call request is its own trace. The client session
+(`mcp.session`, with `initialize` and the shutdown) is a separate trace
+that ends when the client stops. See the [MCP guide](mcp.md), sections
+7 and 8.
 
 ------------------------------------------------------------------------
 
